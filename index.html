@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Agente GT</title>
+<meta name="robots" content="noindex"><meta name="theme-color" content="#160b1a">
+<meta name="apple-mobile-web-app-title" content="Agente GT"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icono-180.png"><link rel="icon" href="icono-180.png">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="estilo.css"></head><body data-vista="inicio">
+
+<section id="inicio">
+  <p class="marca">Agente GT</p>
+  <div class="abajo">
+    <h1>Tu música, por género y en el bolsillo</h1>
+    <p id="iniTxt">Elige en Archivos la carpeta donde están tus temas. Los reconoce por el nombre y los separa por género.</p>
+    <button class="grande" data-a="carpeta">Elegir carpeta</button>
+    <button class="segundo" data-a="sueltos">Elegir zips o temas sueltos</button>
+    <p class="nota">La música no sale del iPhone. Los zips se leen sin descomprimirlos.</p>
+  </div>
+</section>
+
+<section id="app">
+  <header><p class="marca">Agente GT</p><button id="bMas" data-a="mas">Música</button></header>
+  <div id="franja" hidden></div>
+  <nav id="pest" aria-label="Apartados"><button data-p="temas">Temas</button><button data-p="sets">Sets</button></nav>
+  <div id="sets"></div>
+  <div id="filtros">
+    <input id="buscar" type="search" placeholder="Buscar tema o artista" aria-label="Buscar" autocomplete="off">
+    <div id="gen" class="tira"></div>
+    <div id="orden" class="tira"></div>
+  </div>
+  <div id="lista"></div><div id="fin"></div>
+</section>
+
+<div id="pie"><div id="agrega" hidden></div>
+<footer id="deck" hidden>
+  <canvas id="onda" aria-hidden="true"></canvas>
+  <input id="pos" type="range" min="0" max="1000" value="0" aria-label="Posición del tema">
+  <div class="qs"><div><b id="dNom"></b><small id="dInfo"></small></div><span id="dT">0:00</span></div>
+  <div class="ctl"><button data-a="drop" id="bDrop">Drop</button><button data-a="prev" aria-label="Anterior"><svg viewBox="0 0 24 24"><path d="M6 5h2.5v14H6zM20 5v14L9.5 12z"/></svg></button><button data-a="pp" id="pp" aria-label="Reproducir"></button><button data-a="next" aria-label="Siguiente"><svg viewBox="0 0 24 24"><path d="M15.5 5H18v14h-2.500zM4 5l10.5 7L4 19z"/></svg></button><button data-a="genero" id="bGen">Género</button></div>
+</footer></div>
+
+<dialog id="hoja"><div id="hojaIn"></div></dialog>
+<div id="aviso" role="status"></div>
+<input id="fCarpeta" type="file" webkitdirectory multiple hidden><input id="fSueltos" type="file" multiple hidden>
+<audio id="au" preload="auto" playsinline></audio>
+<script src="nombres.js"></script><script src="zip.js"></script><script src="app.js"></script><script src="sets.js"></script>
+</body></html>
