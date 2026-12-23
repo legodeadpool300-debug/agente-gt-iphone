@@ -210,7 +210,7 @@ function deck() {
   const t = S.actual; if (!t) return; const d = dato(t), g = genero(t); $('#deck').hidden = false; $('#dNom').textContent = nombre(t); $('#dInfo').textContent = [d.b && Math.round(d.b) + ' BPM', d.k, g, t.master && 'Master'].filter(Boolean).join(' · '); $('#bDrop').disabled = !d.d.length; $('#bDrop').style.opacity = d.d.length ? 1 : .35;
   if (!$('#pp').firstChild) au.onpause(); alto(); onda(); }
 function onda() {
-  const t = S.actual, c = $('#onda'); if (!t) return; { const D = durar() || 0; $('#dT').textContent = `${mmss(au.src === url ? au.currentTime : 0)} / ${mmss(D)}`; } if (!c.clientWidth) return; const r = Math.min(3, devicePixelRatio || 1), w = c.clientWidth, h = c.clientHeight, x = c.getContext('2d'), d = dato(t), D = durar() || 1, p = au.src === url ? au.currentTime / D : 0;
+  const t = S.actual, c = $('#onda'); if (!t) return; avanzaSet(); { const D = durar() || 0; $('#dT').textContent = `${mmss(au.src === url ? au.currentTime : 0)} / ${mmss(D)}`; } if (!c.clientWidth) return; const r = Math.min(3, devicePixelRatio || 1), w = c.clientWidth, h = c.clientHeight, x = c.getContext('2d'), d = dato(t), D = durar() || 1, p = au.src === url ? au.currentTime / D : 0;
   if (c.width !== Math.round(w * r)) { c.width = Math.round(w * r); c.height = Math.round(h * r); } x.setTransform(r, 0, 0, r, 0, 0); x.clearRect(0, 0, w, h);
   const o = d.o.length ? d.o : Array(160).fill(12), n = Math.min(o.length, Math.floor(w / 3)), col = color(genero(t));
   for (let i = 0; i < n; i++) { let v = 0; for (let k = Math.floor(i * o.length / n); k < (i + 1) * o.length / n; k++) v = Math.max(v, o[k] || 0); const a = Math.max(2, (h - 10) * v / 99); x.fillStyle = i / n <= p ? col : '#6b4f74'; x.fillRect(i * w / n, h - a, w / n - 1, a); }

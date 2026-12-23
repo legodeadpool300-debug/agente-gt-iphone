@@ -20,7 +20,7 @@ function conectaSets() {
 /* ---------- temas de un set ---------- */
 /* el mismo archivo, o el mismo tema en otro formato si aquel ya no está */
 function buscaTema(x) { const t = S.temas.get(x.id); if (t?.audio) return t; if (!Sets.idx) { Sets.idx = new Map(); for (const y of S.temas.values()) { const c = claveDe(y), v = Sets.idx.get(c); if (!v || (y.audio && !v.audio)) Sets.idx.set(c, y); } } const o = Sets.idx.get(x.c); return o?.audio ? o : t || o || null; }
-const info = (x) => { const t = buscaTema(x), d = t ? dato(t) : {}; return { t, n: t ? nombre(t) : x.n, b: d.b || x.b || 0, k: d.k || x.k || '', s: d.s || x.s || 0, g: t ? genero(t) : PC }; };
+const info = (x) => { const t = buscaTema(x), d = t ? dato(t) : busca(x.c) || {}; return { t, n: t ? nombre(t) : x.n, b: d.b || x.b || 0, k: d.k || x.k || '', s: d.s || x.s || 0, g: t ? genero(t) : PC, o: d.o || [], d: d.d || [] }; };
 const tam = (t) => t.inflar ? t.audio.size : t.size;
 const largo = (s) => s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min` : `${Math.round(s / 60)} min`;
 const enSet = (s, t) => s.t.findIndex((x) => x.id === t.id || x.c === claveDe(t));
@@ -48,13 +48,26 @@ function pintaSets() {
     falta ? el('p', { class: 'ojo' }, `${plural(falta)} de este set sin sonido en la app. Vuelve a elegir la carpeta o el zip donde están.`) : null,
     sin.length ? el('button', { class: 'calc', onclick: () => analizar(sin.map((i) => i.t)) }, `Calcular BPM y tonalidad de ${plural(sin.length)}`) : null,
     Sets.deshacer?.id === s.id ? el('button', { class: 'calc', onclick: () => { s.t = Sets.deshacer.t; Sets.deshacer = null; guardaSet(s.id); pintaSets(); } }, 'Deshacer quitar') : null,
-    el('div', { id: 'orden-set' }, ...L.map((i, n) => filaSet(s, i, n, L)))].filter(Boolean)); }
+    el('div', { id: 'orden-set' }, ...L.map((i, n) => filaSet(s, i, n, L)))].filter(Boolean)); avanzaSet(); }
+/* onda de un tema: un solo dibujo vectorial por fila, liviano aunque el set sea largo. Tocarla suena desde ese punto. */
+const SVGNS = 'http://www.w3.org/2000/svg';
+function dibujo(o, d, D, clase) {
+  const s = document.createElementNS(SVGNS, 'svg'), p = document.createElementNS(SVGNS, 'path'), n = o.length || 1; s.setAttribute('viewBox', '0 0 1000 100'); s.setAttribute('preserveAspectRatio', 'none'); s.setAttribute('class', clase); s.setAttribute('aria-hidden', 'true');
+  p.setAttribute('d', o.length ? o.map((v, i) => { const h = Math.max(3, v * .9).toFixed(0), x = (i * 1000 / n).toFixed(1), w = (650 / n).toFixed(1); return `M${x} 100v-${h}h${w}v${h}z`; }).join('') : 'M0 97h1000v3H0z'); s.append(p);
+  if (D) for (const x of d) { const m = document.createElementNS(SVGNS, 'rect'); m.setAttribute('x', x / D * 1000 - 2); m.setAttribute('y', 0); m.setAttribute('width', 5); m.setAttribute('height', 100); m.setAttribute('class', 'dropm'); s.append(m); } return s; }
+function ondaFila(i, L) {
+  const toca = (e) => { if (!i.t?.audio) return avisa('Vuelve a elegir la carpeta o el zip para oír este tema.'); const r = b.getBoundingClientRect(), f = e.detail ? Math.min(.99, Math.max(0, (e.clientX - r.left) / r.width)) : 0;
+    if (S.actual === i.t && au.src === url && isFinite(au.duration)) { au.currentTime = f * au.duration; if (au.paused) pp(); } else { S.desde = { t: i.t, f }; tocar(i.t, L.map((x) => x.t).filter((x) => x?.audio)); } };
+  const b = el('button', { class: 'ondaset', style: `--c:${color(i.g)}`, 'aria-label': 'Onda de ' + i.n + '. Toca para oír desde ese punto', onclick: toca }, dibujo(i.o, i.d, i.s, 'gris')); if (S.actual && S.actual === i.t) b.append(dibujo(i.o, [], 0, 'va')); return b; }
+function avanzaSet() { const v = document.querySelector('#sets .va'); if (!v) return; const D = durar(), f = D && au.src === url ? au.currentTime / D : 0; v.style.clipPath = `inset(0 ${(100 - Math.min(1, f) * 100).toFixed(2)}% 0 0)`; }
+au.addEventListener('loadedmetadata', () => { const x = S.desde; if (!x || au.src !== url) return; S.desde = null; if (x.t === S.actual && isFinite(au.duration)) au.currentTime = x.f * au.duration; });
 function filaSet(s, i, n, L) {
   const p = L[n + 1] && pase(i, L[n + 1]), asa = el('button', { class: 'asa', 'aria-label': `Puesto ${n + 1}. Arrastra para mover, o usa las flechas` }, svg('M4 8h16v2H4zM4 14h16v2H4z'));
   const f = el('div', { class: 'ts' + (S.actual && S.actual === i.t ? ' suena' : '') + (i.t?.audio ? '' : ' falta') },
     el('button', { class: 't', onclick: () => i.t?.audio ? (S.actual === i.t ? pp() : tocar(i.t, L.map((x) => x.t).filter((x) => x?.audio))) : avisa('Vuelve a elegir la carpeta o el zip para oír este tema.') },
       el('span', { class: 'num' }, String(n + 1)), el('span', { class: 'bpm' }, i.b ? String(Math.round(i.b)) : '–', el('small', {}, i.k || '–')), el('span', {}, el('b', {}, i.n), el('span', { class: 'd' }, el('i', { class: 'p', style: `--c:${color(i.g)}` }), i.g + (i.s ? ' · ' + mmss(i.s) : '')))),
     el('button', { class: 'quita', 'aria-label': 'Quitar del set', onclick: () => { Sets.deshacer = { id: s.id, t: s.t.slice() }; s.t.splice(n, 1); guardaSet(s.id); pintaSets(); } }, svg('M6.4 5L12 10.6 17.6 5 19 6.4 13.4 12 19 17.6 17.6 19 12 13.4 6.4 19 5 17.6 10.6 12 5 6.400z')), asa,
+    ondaFila(i, L),
     p && el('p', { class: 'pase' }, el('i', { class: 'p', style: `--c:${p.c}` }), p.txt));
   f.x = s.t[n]; asa.onpointerdown = (e) => empieza(e, f, s); asa.onkeydown = (e) => { const j = n + (e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0); if (j === n || j < 0 || j >= s.t.length) return; e.preventDefault(); s.t.splice(j, 0, s.t.splice(n, 1)[0]); Sets.deshacer = null; guardaSet(s.id); pintaSets(); document.querySelectorAll('.asa')[j]?.focus(); };
   return f; }
