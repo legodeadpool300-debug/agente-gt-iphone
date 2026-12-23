@@ -4,7 +4,7 @@ const Sets = { d: leeLS('gt-sets', {}), pend: new Set(leeLS('gt-sets-pend', []))
 const TOPE = 500e6;
 
 /* ---------- guardar: en el teléfono y en la cuenta de Claude ---------- */
-function guardaSet(id) { ponLS('gt-sets', Sets.d); Sets.pend.add(id); ponLS('gt-sets-pend', [...Sets.pend]); subeSets(); }
+function guardaSet(id, igual) { if (Sets.d[id] && !igual) Sets.d[id].m = Date.now(); ponLS('gt-sets', Sets.d); Sets.pend.add(id); ponLS('gt-sets-pend', [...Sets.pend]); subeSets(); }
 let subiendoS = false;
 async function subeSets() {
   if (!nube || subiendoS) return; subiendoS = true;

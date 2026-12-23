@@ -18,7 +18,7 @@ function el(tag, props = {}, ...hijos) {
 }
 const svg = (d) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.setAttribute('viewBox', '0 0 24 24'); p.setAttribute('d', d); s.append(p); return s; };
 const I = { play: 'M7 4.500v15L20 12z', pausa: 'M6 5h4.200v14H6zM13.8 5H18v14h-4.200z', fav: 'M12 3.500l2.7 5.5 6 .9-4.350 4.2 1 6L12 17.3 6.650 20.100l1-6L3.3 9.900l6-.9z' };
-let tAviso; function avisa(t, ms = 4000) { const a = $('#aviso'); a.textContent = t; a.classList.add('on'); clearTimeout(tAviso); tAviso = setTimeout(() => a.classList.remove('on'), ms); }
+let tAviso; function avisa(t, ms = 4000) { const a = $('#aviso'); ($('#hoja').open ? $('#hoja') : document.body).append(a); a.textContent = t; a.classList.add('on'); clearTimeout(tAviso); tAviso = setTimeout(() => a.classList.remove('on'), ms); }
 
 /* PROPIA: página instalada en el iPhone. Dentro de Claude, Safari puede borrar lo guardado al cerrarse. */
 const PROPIA = self === top && !window.claude?.use;
@@ -43,7 +43,7 @@ let nube = null; const pend = new Set();
 const leeLS = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, ponLS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* lleno o bloqueado */ } };
 const idDe = (c) => { let h = 5381; for (const x of c) h = (h * 33 ^ x.charCodeAt(0)) >>> 0; return c.replace(/[^a-z0-9]/g, '').slice(0, 60) + '-' + h.toString(36); };
 function marca(t, cambio) {
-  const c = claveDe(t); S.marcas[c] = { ...S.marcas[c], ...cambio }; ponLS('gt-marcas', S.marcas); pend.add(c); ponLS('gt-pend', [...pend]); sube(); }
+  const c = claveDe(t); S.marcas[c] = { ...S.marcas[c], ...cambio, m: Date.now() }; ponLS('gt-marcas', S.marcas); pend.add(c); ponLS('gt-pend', [...pend]); sube(); }
 let subiendo = false;
 async function sube() {
   if (!nube || subiendo) return; subiendo = true;
@@ -233,25 +233,39 @@ async function hojaMas() {
     sin.length && BD.db ? el('button', { onclick: () => { $('#hoja').close(); S.noAuto = false; S.siTodo = true; PROPIA ? autoGuarda() : guardarTodo(); } }, `Guardar ${plural(sin.length)} en la app`) : null,
     n ? el('button', { onclick: () => { $('#hoja').close(); analizar(); } }, `Calcular BPM y tonalidad de ${plural(n)}`) : null,
     PROPIA ? el('button', { 'aria-pressed': leeLS('gt-auto', true), onclick: () => { ponLS('gt-auto', !leeLS('gt-auto', true)); hojaMas(); autoGuarda(); } }, leeLS('gt-auto', true) ? 'Guardar la música sola: sí' : 'Guardar la música sola: no') : null,
+    el('div', { class: 'dos' }, el('button', { onclick: copiaDatos }, 'Copiar mis datos'), el('button', { onclick: pegaDatos }, 'Pegar mis datos')),
     el('button', { onclick: respaldo }, 'Respaldar géneros, favoritos y sets'),
     L.length ? el('button', { class: 'mal', onclick: hojaVaciar }, 'Vaciar la app') : null,
     el('p', {}, `La app no mueve ni borra nada en Archivos. ${PROPIA ? 'Todo se guarda solo en este iPhone; haz un respaldo de vez en cuando.' : 'Los géneros, favoritos y sets se guardan en tu cuenta de Claude; el audio, solo en este iPhone.'} No borres los originales: el iPhone puede limpiar esta copia si se queda sin espacio.`)); }
 async function respaldo() {
-  const b = new Blob([JSON.stringify({ formato: 'agente-gt', v: 1, marcas: S.marcas, sets: Sets.d })], { type: 'application/json' }), D = await bajas; if (!D) return avisa('Aquí no se puede descargar.');
+  const b = new Blob([datos()], { type: 'application/json' }), D = await bajas; if (!D) return avisa('Aquí no se puede descargar.');
   try { await D.save({ filename: 'Agente GT respaldo.json', data: b }); avisa('Para recuperarlo, elígelo con "Elegir zips o temas sueltos".', 6000); } catch { avisa('No se guardó el respaldo.'); } }
-async function restaura(f) {
-  try { const j = JSON.parse(await f.text()); if (j.formato !== 'agente-gt') return false;
-    for (const [c, m] of Object.entries(j.marcas || {})) { S.marcas[c] = { g: String(m.g || ''), f: !!m.f }; pend.add(c); } ponLS('gt-marcas', S.marcas); ponLS('gt-pend', [...pend]);
-    for (const [id, s] of Object.entries(j.sets || {})) if (/^[a-z0-9]+$/.test(id) && Array.isArray(s.t)) { Sets.d[id] = { id, n: String(s.n), en: +s.en || 0, t: s.t }; guardaSet(id); } sube(); return true; } catch { return false; } }
+const restaura = async (f) => aplica(await f.text());
+/* une los datos de otra copia de la app: en cada tema y cada set gana lo que se cambió de último */
+function aplica(texto) {
+  try { const j = JSON.parse(texto); if (j.formato !== 'agente-gt') return null; let n = 0;
+    for (const [c, m] of Object.entries(j.marcas || {})) { const a = S.marcas[c], x = +m.m || 0; if (a && (a.m || 0) > x) continue; if (a && (a.g || '') === (m.g || '') && !!a.f === !!m.f) continue; S.marcas[c] = { g: String(m.g || ''), f: !!m.f, m: x }; pend.add(c); n++; } ponLS('gt-marcas', S.marcas); ponLS('gt-pend', [...pend]);
+    for (const [id, s] of Object.entries(j.sets || {})) if (/^[a-z0-9]+$/.test(id) && Array.isArray(s.t)) { const a = Sets.d[id], x = +s.m || 0; if (a && ((a.m || 0) > x || (a.n === s.n && JSON.stringify(a.t) === JSON.stringify(s.t)))) continue; Sets.d[id] = { id, n: String(s.n), en: +s.en || 0, t: s.t, m: x }; guardaSet(id, true); n++; }
+    sube(); vista(); pinta(); franja(); return { n }; } catch { return null; } }
+const datos = () => JSON.stringify({ formato: 'agente-gt', v: 1, marcas: S.marcas, sets: Sets.d });
+async function copiaDatos() { try { await navigator.clipboard.writeText(datos()); $('#hoja').open && $('#hoja').close(); avisa('Copiado. Abre la otra app, toca Música y luego "Pegar mis datos".', 8000); } catch { avisa('No se pudo copiar. Usa Respaldar géneros, favoritos y sets.', 6000); } }
+function pegaDatos() {
+  const usa = (t) => { const r = aplica(t); if (!r) return avisa('Eso no son datos de Agente GT. En la otra app toca Música y luego "Copiar mis datos".', 7000); $('#hoja').close(); avisa(r.n ? 'Listo, ya están tus géneros, favoritos y sets.' : 'Ya tenías todo igual.', 5000); };
+  const i = el('textarea', { id: 'pegado', rows: 3, placeholder: 'Mantén presionado aquí y toca Pegar', 'aria-label': 'Datos copiados' }); i.oninput = () => { if (i.value.trim()) { const v = i.value; i.value = ''; usa(v); } };
+  hoja(el('h2', {}, 'Pegar mis datos'), el('p', {}, 'En la otra app toca Música y luego Copiar mis datos. Después vuelve aquí. Pasan los géneros, los favoritos y los sets, no la música.'), PROPIA && navigator.clipboard?.readText ? el('button', { class: 'pri', onclick: () => navigator.clipboard.readText().then(usa, () => avisa('Pégalo en el cuadro de abajo.')) }, 'Pegar') : null, i); }
+/* cada lugar donde se abre guarda aparte: avisar cuando no es la del ícono */
+function avisaFuera() {
+  const icono = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches, b = $('#fuera'); b.hidden = !/iPhone|iPad/.test(navigator.userAgent) || (PROPIA && icono) || leeLS('gt-fuera', false); if (b.hidden) return;
+  b.replaceChildren(el('p', {}, `${PROPIA ? 'Estás en Safari' : 'Estás en la versión de Claude'}. Si ya tienes el ícono en la pantalla de inicio, abre la app desde ahí: lo que guardas aquí no aparece allá.`), el('div', {}, el('button', { class: 'si', onclick: copiaDatos }, 'Copiar mis datos'), el('button', { onclick: () => { ponLS('gt-fuera', true); b.hidden = true; } }, 'Entendido'))); }
 function hojaVaciar() { hoja(el('h2', {}, '¿Vaciar la app?'), el('p', {}, 'Se borran la lista y las copias guardadas aquí. Tus archivos originales, los géneros, los favoritos y los sets no se tocan.'), el('button', { class: 'pri', onclick: async () => { if (S.trabajo) return avisa('Primero pausa lo que está en curso.'); turno++; au.pause(); au.removeAttribute('src'); if (url) URL.revokeObjectURL(url); url = null; S.actual = null; cola = []; try { await BD.vaciar('audio'); await BD.vaciar('lista'); vigila(0); } catch { /* nada guardado */ } S.temas.clear(); S.g = ''; $('#deck').hidden = true; alto(); $('#hoja').close(); vista(); pinta(); franja(); } }, 'Sí, vaciar')); }
 
-const ACC = { carpeta: () => { $('#hoja').open && $('#hoja').close(); $('#fCarpeta').value = ''; $('#fCarpeta').click(); }, sueltos: () => { $('#hoja').open && $('#hoja').close(); $('#fSueltos').value = ''; $('#fSueltos').click(); }, mas: hojaMas, pp, prev: () => au.currentTime > 5 ? (au.currentTime = 0) : salta(-1), next: () => salta(1), drop: irDrop, genero: hojaGenero };
+const ACC = { carpeta: () => { $('#hoja').open && $('#hoja').close(); $('#fCarpeta').value = ''; $('#fCarpeta').click(); }, sueltos: () => { $('#hoja').open && $('#hoja').close(); $('#fSueltos').value = ''; $('#fSueltos').click(); }, mas: hojaMas, pegar: pegaDatos, pp, prev: () => au.currentTime > 5 ? (au.currentTime = 0) : salta(-1), next: () => salta(1), drop: irDrop, genero: hojaGenero };
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b) ACC[b.dataset.a](); });
 for (const f of [$('#fCarpeta'), $('#fSueltos')]) f.onchange = () => { const L = [...f.files]; traer(L); };
 let tB; $('#buscar').oninput = () => { clearTimeout(tB); tB = setTimeout(pinta, 150); };
 
 addEventListener('DOMContentLoaded', async () => {
-  S.marcas = leeLS('gt-marcas', {}); for (const c of leeLS('gt-pend', [])) pend.add(c); conectaNube();
+  avisaFuera(); S.marcas = leeLS('gt-marcas', {}); for (const c of leeLS('gt-pend', [])) pend.add(c); conectaNube();
   const cat = fetch('datos.json').then((r) => r.json()).then((j) => { S.cat = j; for (const x of j) { for (const c of x.c || x.h) S.catM.set(c, x); for (const c of x.p || []) S.catP.set(c, x); } }).catch(() => {});
   let leido; S.leido = new Promise((r) => { leido = r; });
   if (await BD.abrir()) try {
