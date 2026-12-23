@@ -23,7 +23,7 @@ let tAviso; function avisa(t, ms = 4000) { const a = $('#aviso'); a.textContent 
 /* PROPIA: página instalada en el iPhone. Dentro de Claude, Safari puede borrar lo guardado al cerrarse. */
 const PROPIA = self === top && !window.claude?.use;
 /* temas: Map id -> {id, nombre, ruta, size, master, gCarpeta, audio?, inflar?, guardado?} */
-const S = { temas: new Map(), cat: [], catM: new Map(), catP: new Map(), marcas: {}, an: {}, g: '', orden: 'nombre', ver: [], n: 0, actual: null, trabajo: null };
+const S = { temas: new Map(), cat: [], catM: new Map(), catP: new Map(), marcas: {}, an: {}, g: '', ver: [], n: 0, actual: null, trabajo: null };
 
 /* ---------- lo que se guarda en el teléfono ---------- */
 const BD = {
@@ -35,7 +35,7 @@ const BD = {
   quitar: (s, k) => BD.tx(s, 'readwrite', (o) => o.delete(k)),
   todo(s) { const out = []; return BD.tx(s, 'readonly', (o) => { o.openCursor().onsuccess = (e) => { const c = e.target.result; if (c) { out.push([c.key, c.value]); c.continue(); } }; }).then(() => out); },
 };
-const ficha = (t) => ({ nombre: t.nombre, ruta: t.ruta, size: t.size, master: t.master, gCarpeta: t.gCarpeta });
+const ficha = (t) => ({ nombre: t.nombre, ruta: t.ruta, size: t.size, master: t.master, gCarpeta: t.gCarpeta, en: t.en, mod: t.mod });
 const guardaLista = async (L) => { try { await BD.tx('lista', 'readwrite', (o) => { for (const t of L) o.put(ficha(t), t.id); }); } catch { /* sigue sirviendo sin guardar */ } };
 
 /* ---------- géneros y favoritos: en el teléfono y en la cuenta de Claude del dueño ---------- */
@@ -78,26 +78,26 @@ function deCarpeta(ruta) {
 /* ---------- traer música ---------- */
 async function traer(files) {
   if (!files.length) return; await cede(); if (S.trabajo) return avisa('Espera a que termine lo que está en curso.');
-  const F = [...files], nuevos = [], fallas = []; let otros = 0, resp = false;
-  const mete = (nom, ruta, size, audio, inflar, crc) => {
+  const F = [...files], nuevos = [], fallas = [], llegan = []; let otros = 0, resp = false;
+  const en = Date.now(), mete = (nom, ruta, size, audio, inflar, crc, mod) => {
     if (FUERA.test(ruta) || /(^|\/)\._/.test(ruta)) return;
     const master = Nombres.esMaster(ruta), id = `${master ? 'M' : 'N'}|${norm(nom)}|${size}`, viejo = S.temas.get(id);
-    const t = viejo || { id, nombre: nom, ruta, size, master, gCarpeta: deCarpeta(ruta) };
+    const t = viejo || { id, nombre: nom, ruta, size, master, gCarpeta: deCarpeta(ruta), en, mod }; if (!viejo) llegan.push(t);
     if (viejo?.guardado) return; const ext = nom.split('.').pop().toLowerCase();
     t.audio = audio.slice(0, audio.size, MIME[ext] || audio.type || 'audio/mpeg'); t.inflar = !!inflar; t.crc = crc; S.temas.set(id, t); nuevos.push(t); };
   S.trabajo = { txt: 'Leyendo tu música', i: 0, n: F.length }; vista(); franja();
   for (const f of F) {
     const ruta = f.webkitRelativePath || f.name;
     if (/\.json$/i.test(f.name)) { if (await restaura(f)) resp = true; else otros++; } else if (/\.zip$/i.test(f.name)) {
-      try { for (const e of await Zip.listar(f)) if (Nombres.EXT.test(e.nombre) && e.uz) mete(Nombres.base(e.nombre), e.nombre, e.uz, await Zip.pedazo(f, e), e.met === 8, e.crc); } catch (e) { fallas.push(`${f.name}: ${e.message}`); }
-    } else if (Nombres.EXT.test(f.name)) mete(f.name, ruta, f.size, f); else if (!f.name.startsWith('.')) otros++;
+      try { for (const e of await Zip.listar(f)) if (Nombres.EXT.test(e.nombre) && e.uz) mete(Nombres.base(e.nombre), e.nombre, e.uz, await Zip.pedazo(f, e), e.met === 8, e.crc, e.mod); } catch (e) { fallas.push(`${f.name}: ${e.message}`); }
+    } else if (Nombres.EXT.test(f.name)) mete(f.name, ruta, f.size, f, false, undefined, f.lastModified); else if (!f.name.startsWith('.')) otros++;
     S.trabajo.i++; if (S.trabajo.i % 40 === 0) { franja(); await new Promise((r) => setTimeout(r)); }
   }
   S.trabajo = null; await guardaLista(nuevos); vista(); pinta(); franja();
   if (fallas.length) avisa('No pude abrir ' + fallas[0], 8000);
   else if (resp) avisa('Respaldo cargado: géneros, favoritos y sets.');
   else if (!nuevos.length) avisa(otros ? 'Ahí no encontré temas. Sirven MP3, WAV, AIFF, M4A, FLAC y zips.' : 'Esos temas ya estaban en la app.', 6000);
-  else avisa(`Listo: ${plural(nuevos.length)} para oír.`);
+  else if (llegan.length && !Sets.agrega) resumen(llegan); else avisa(`Listo: ${plural(nuevos.length)} para oír.`);
   S.perdio = false; autoGuarda();
 }
 async function bytes(t) { return t.inflar ? Zip.inflar(t.audio) : t.audio.arrayBuffer(); }
@@ -107,7 +107,7 @@ async function cede() { const T = S.trabajo; if (T?.auto) { T.cede = T.para = tr
 const primero = (t) => (Object.values(Sets.d).some((s) => enSet(s, t) >= 0) ? 0 : 2) + (fav(t) ? 0 : 1);
 const faltaGuardar = () => [...S.temas.values()].filter((t) => t.audio && !t.guardado);
 async function autoGuarda() {
-  if (!PROPIA || !BD.db || S.trabajo || S.noAuto || !leeLS('gt-auto', true)) return; let L = faltaGuardar().sort((a, b) => primero(a) - primero(b)); if (!L.length) return;
+  if (!PROPIA || S.trabajo) return; if (!BD.db || S.noAuto || !leeLS('gt-auto', true)) return autoAnaliza(); let L = faltaGuardar().sort((a, b) => primero(a) - primero(b)); if (!L.length) return autoAnaliza();
   /* con WAV se llena rápido: más de 3 GB se pregunta antes */
   if (L.reduce((s, t) => s + t.size, 0) > 3e9 && !S.siTodo) return franja();
   let libre = Infinity; try { const e = await navigator.storage.estimate(); if (e.quota) libre = (e.quota - e.usage) * .9; } catch { /* no lo dice */ }
@@ -123,7 +123,7 @@ async function guardarTodo(cuales, auto, fuera = 0) {
     try { const b = new Blob([await bytes(t)], { type: t.audio.type }); if (!b.size) throw new Error('vacío'); await BD.poner('audio', t.id, b); await guardaLista([t]); if (t.inflar) t.crc = undefined; t.audio = b; t.inflar = false; t.guardado = true; }
     catch (e) { console.log('guardar', e); if (/quota/i.test(e.name + e.message) || !BD.db) { err = e; break; } malos++; if (malos > 5) { err = e; break; } }
     T.i++; franja(); }
-  const listos = L.filter((t) => t.guardado).length; S.trabajo = null; acaba(); if (T.para && !T.cede) S.noAuto = true; if (err) S.noAuto = true; franja(); pinta(); if (listos) vigila([...S.temas.values()].filter((t) => t.guardado).length); if (T.cede) return;
+  const listos = L.filter((t) => t.guardado).length; S.trabajo = null; acaba(); if (T.para && !T.cede) S.noAuto = true; if (err) S.noAuto = true; franja(); pinta(); if (listos) vigila([...S.temas.values()].filter((t) => t.guardado).length); if (T.cede) return; if (auto) setTimeout(autoAnaliza);
   if (err) avisa(`Quedaron ${listos} de ${L.length}. El iPhone no dio más espacio a la app; los demás se oyen volviendo a elegir la carpeta.`, 9000);
   else if (malos) avisa(`Quedaron ${listos} de ${L.length}. No pude leer ${plural(malos)}; revisa que estén descargados de iCloud.`, 9000);
   else avisa(T.para ? `Pausado. Quedaron ${plural(listos)} en la app.` : fuera ? `${plural(listos)} en la app. Otros ${fuera} no caben.` : PROPIA ? `${plural(listos)} en la app. Ya no tienes que elegir la carpeta.` : `${plural(listos)} en la app.`, 6000);
@@ -131,12 +131,14 @@ async function guardarTodo(cuales, auto, fuera = 0) {
 
 /* BPM y tonalidad de los temas que no están en la biblioteca de Juan */
 const sinDatos = () => [...S.temas.values()].filter((t) => t.audio && !dato(t).b);
-async function analizar(cuales) {
-  await cede();
-  const L = Array.isArray(cuales) ? cuales : sinDatos(); if (!L.length || S.trabajo) return; const T = S.trabajo = { txt: 'Calculando BPM y tonalidad', i: 0, n: L.length, para: false }; franja(); let malos = 0;
+/* en la app instalada se calcula solo; un tema que falló o que cerró la app no se vuelve a intentar solo */
+const autoAnaliza = () => { if (PROPIA && !S.trabajo && !S.noAna) analizar(sinDatos().filter((t) => t.size < 150e6 && !S.an[claveDe(t)]?.mal), true); };
+async function analizar(cuales, auto) {
+  if (!auto) await cede();
+  const L = Array.isArray(cuales) ? cuales : sinDatos(); if (S.trabajo) return; if (!L.length) { if (!auto) autoGuarda(); return; } const T = S.trabajo = { txt: 'Calculando BPM y tonalidad', i: 0, n: L.length, para: false, auto }; let acaba; T.fin = new Promise((r) => { acaba = r; }); franja(); let malos = 0;
   const w = new Worker('analiza.js'), O = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   for (const t of L) {
-    if (T.para) break;
+    if (T.para) break; ponLS('gt-ana', claveDe(t));
     try {
       const a = await new O(2, 1, 44100).decodeAudioData(await bytes(t)), n = a.length, c0 = a.getChannelData(0), c1 = a.getChannelData(a.numberOfChannels > 1 ? 1 : 0);
       const o = []; let mx = 1e-9; for (let i = 0; i < 160; i++) { let s = 0, q = 0; for (let k = Math.floor(i * n / 160), f = Math.floor((i + 1) * n / 160); k < f; k += 8) { s += c0[k] * c0[k]; q++; } const v = Math.sqrt(s / (q || 1)); o.push(v); if (v > mx) mx = v; }
@@ -144,9 +146,9 @@ async function analizar(cuales) {
       const r = await new Promise((ok, mal) => { w.onmessage = (e) => e.data.error ? mal(new Error(e.data.error)) : ok(e.data); w.onerror = mal; w.postMessage({ L: LL, R: RR }, [LL.buffer, RR.buffer]); });
       const v = { ...r, s: Math.round(a.duration), o: o.map((x) => Math.round(x / mx * 99)) }; S.an[claveDe(t)] = v; BD.poner('an', claveDe(t), v).catch(() => {});
       if (S.actual === t) deck();
-    } catch (e) { console.log('analizar', t.nombre, e); malos++; }
+    } catch (e) { console.log('analizar', t.nombre, e); malos++; S.an[claveDe(t)] = { mal: 1 }; BD.poner('an', claveDe(t), { mal: 1 }).catch(() => {}); }
     T.i++; franja(); if (T.i % 5 === 0) pinta(); }
-  w.terminate(); S.trabajo = null; franja(); pinta(); avisa(malos ? `Listo. No pude leer ${plural(malos)}.` : 'Listo, ya tienen BPM y tonalidad.'); autoGuarda();
+  w.terminate(); ponLS('gt-ana', ''); S.trabajo = null; acaba(); if (auto && T.para && !T.cede) S.noAna = true; franja(); pinta(); if (T.cede) return; avisa(malos ? `Listo. No pude leer ${plural(malos)}.` : 'Listo, ya tienen BPM y tonalidad.'); if (!auto) autoGuarda();
 }
 
 /* ---------- pantalla ---------- */
@@ -167,12 +169,12 @@ function pinta() {
   const nM = T.filter((t) => t.master).length, chip = (id, txt, n, c) => el('button', { 'aria-pressed': S.g === id, onclick: () => { S.g = id; pinta(); scrollTo(0, 0); } }, c && el('i', { class: 'p', style: `--c:${c}` }), txt, el('small', {}, String(n)));
   const ord = [...cuenta.keys()].sort((a, b) => (a === PC) - (b === PC) || (BASE.indexOf(a) + 99) % 99 - (BASE.indexOf(b) + 99) % 99 || a.localeCompare(b)), sx = $('#gen').scrollLeft;
   $('#gen').replaceChildren(chip('', 'Todos', T.length), chip('#fav', 'Favoritos', T.filter(fav).length), ...(nM && nM < T.length ? [chip('#master', 'Master', nM), chip('#no', 'No master', T.length - nM)] : []), ...ord.map((g) => chip(g, g, cuenta.get(g), color(g)))); $('#gen').scrollLeft = sx;
-  $('#orden').replaceChildren(...[['nombre', 'Nombre'], ['bpm', 'BPM'], ['tono', 'Tonalidad']].map(([k, n]) => el('button', { 'aria-pressed': S.orden === k, onclick: () => { S.orden = k; ponLS('gt-orden', k); pinta(); } }, n)));
-  const f = FIL[S.g] || ((t) => genero(t) === S.g), kn = (k) => k ? parseInt(k) * 2 + (/B/.test(k) ? 1 : 0) : 99, az = (a, b) => nombre(a).localeCompare(nombre(b), 'es', { numeric: true });
-  S.ver = T.filter((t) => f(t) && (!q || norm(nombre(t) + t.nombre + genero(t)).includes(q))).sort(S.orden === 'bpm' ? (a, b) => (dato(a).b || 999) - (dato(b).b || 999) || az(a, b) : S.orden === 'tono' ? (a, b) => kn(dato(a).k) - kn(dato(b).k) || az(a, b) : az);
-  const antes = S.n; S.n = 0; $('#lista').replaceChildren(); mas(Math.max(80, scrollY > 200 ? antes : 80));
-  if (!S.ver.length && !S.trabajo) $('#lista').append(el('p', { class: 'nada' }, q ? 'No hay temas con ese nombre aquí.' : S.g === '#fav' ? 'Toca la estrella de un tema para verlo aquí.' : 'Aquí no hay temas todavía.')); }
-function mas(k = 80) { const p = S.ver.slice(S.n, S.n + k); S.n += p.length; $('#lista').append(...p.map(fila)); }
+  barraOrden();
+  const f = FIL[S.g] || ((t) => genero(t) === S.g);
+  const pf = pasaFiltros(); S.ver = T.filter((t) => f(t) && pf(t) && (!q || norm(nombre(t) + t.nombre + genero(t)).includes(q))).sort(compara());
+  const antes = S.n; S.n = 0; S.dia = ''; $('#lista').replaceChildren(); mas(Math.max(80, scrollY > 200 ? antes : 80));
+  if (!S.ver.length && !S.trabajo) $('#lista').append(el('p', { class: 'nada' }, activos() ? 'Ningún tema cumple esos filtros.' : q ? 'No hay temas con ese nombre aquí.' : S.g === '#fav' ? 'Toca la estrella de un tema para verlo aquí.' : 'Aquí no hay temas todavía.')); }
+function mas(k = 80) { const p = S.ver.slice(S.n, S.n + k); S.n += p.length; $('#lista').append(...p.flatMap((t) => { const d = titulo(t), h = d && d !== S.dia; S.dia = d; return h ? [el('h3', { class: 'dia' }, d), fila(t)] : [fila(t)]; })); }
 const MAS = 'M12 5v14M5 12h14', YA = 'M5 12.5l4.5 4.5L19 7.5';
 function masBoton(t) {
   const en = () => enSet(Sets.d[Sets.agrega], t) >= 0, b = el('button', { class: 'fav mas', onclick: () => { alterna(t); ver(); } }), ver = () => { b.setAttribute('aria-pressed', en()); b.setAttribute('aria-label', en() ? 'Quitar del set' : 'Agregar al set'); b.replaceChildren(svg(en() ? YA : MAS)); }; ver(); return b; }
@@ -249,13 +251,14 @@ for (const f of [$('#fCarpeta'), $('#fSueltos')]) f.onchange = () => { const L =
 let tB; $('#buscar').oninput = () => { clearTimeout(tB); tB = setTimeout(pinta, 150); };
 
 addEventListener('DOMContentLoaded', async () => {
-  S.marcas = leeLS('gt-marcas', {}); S.orden = leeLS('gt-orden', 'nombre'); for (const c of leeLS('gt-pend', [])) pend.add(c); conectaNube();
+  S.marcas = leeLS('gt-marcas', {}); for (const c of leeLS('gt-pend', [])) pend.add(c); conectaNube();
   const cat = fetch('datos.json').then((r) => r.json()).then((j) => { S.cat = j; for (const x of j) { for (const c of x.c || x.h) S.catM.set(c, x); for (const c of x.p || []) S.catP.set(c, x); } }).catch(() => {});
   let leido; S.leido = new Promise((r) => { leido = r; });
   if (await BD.abrir()) try {
     for (const [k, v] of await BD.todo('an')) S.an[k] = v;
+    const roto = leeLS('gt-ana', ''); if (roto) { S.an[roto] = { mal: 1 }; ponLS('gt-ana', ''); await BD.poner('an', roto, { mal: 1 }); }
     const au_ = new Map(await BD.todo('audio')); for (const [id, v] of await BD.todo('lista')) if (!S.temas.has(id)) S.temas.set(id, { id, ...v, audio: au_.get(id) || null, guardado: au_.has(id) });
   } catch (e) { console.log('lista', e); }
   leido();
   await cat; vista(); pinta(); franja(); autoGuarda();
-  if (PROPIA && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch((e) => console.log('sw', e)); });
+  if (PROPIA && 'serviceWorker' in navigator) { if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if (!S.trabajo && au.paused && !$('#hoja').open) location.reload(); else avisa('Hay una versión nueva. Cierra la app y vuelve a abrirla.', 7000); }); navigator.serviceWorker.register('sw.js').catch((e) => console.log('sw', e)); } });

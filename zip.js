@@ -19,7 +19,7 @@ const Zip = {
         x += 4 + ln; }
       const raw = new Uint8Array(b, p + 46, nl); let nombre;
       try { nombre = new TextDecoder('utf-8', { fatal: true }).decode(raw); } catch { nombre = new TextDecoder('latin1').decode(raw); }
-      if (!(fl & 1) && (met === 0 || met === 8)) out.push({ nombre, met, cz, uz, of, crc });
+      if (!(fl & 1) && (met === 0 || met === 8)) out.push({ nombre, met, cz, uz, of, crc, mod: +new Date((c.getUint16(p + 14, true) >> 9) + 1980, (c.getUint16(p + 14, true) >> 5 & 15) - 1, c.getUint16(p + 14, true) & 31, c.getUint16(p + 12, true) >> 11, c.getUint16(p + 12, true) >> 5 & 63) });
       p += 46 + nl + xl + kl;
     }
     return out;

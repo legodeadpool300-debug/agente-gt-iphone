@@ -81,13 +81,14 @@ const directa = { async save({ filename, data }) { const u = URL.createObjectURL
 const comparte = (z) => { try { const f = new File([z.blob], z.nombre, { type: 'application/zip' }); return PROPIA && navigator.canShare?.({ files: [f] }) ? f : null; } catch { return null; } };
 const bajas = PROPIA ? Promise.resolve(directa) : (async () => { try { return await window.claude?.use?.('downloads') || null; } catch { return null; } })();
 const limpio = (n) => n.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s{2,}/g, ' ').replace(/^[. ]+|[. ]+$/g, '').trim() || 'Set';
-async function prepara(s) {
-  await cede();
+function prepara(s) {
   const L = s.t.map((x) => ({ x, t: buscaTema(x) })), hay = L.filter((i) => i.t?.audio), total = hay.reduce((q, i) => q + tam(i.t), 0), falta = L.length - hay.length;
-  if (!hay.length) return avisa('Vuelve a elegir la carpeta o el zip donde están estos temas.'); if (S.trabajo) return avisa('Espera a que termine lo que está en curso.');
+  if (!hay.length) return avisa('Vuelve a elegir la carpeta o el zip donde están estos temas.'); if (S.trabajo && !S.trabajo.auto) return avisa('Espera a que termine lo que está en curso.');
   hoja(el('h2', {}, 'Descargar el set'), el('p', {}, `${plural(hay.length)}, ${peso(total)}. Van numerados en tu orden, con una lista para Rekordbox. Necesitas ese espacio libre en el iPhone.`), falta ? el('p', { class: 'mal' }, `${plural(falta)} sin sonido en la app: no ${falta === 1 ? 'va' : 'van'} en el zip.`) : null,
     total < 3.9e9 ? el('button', { class: 'pri', onclick: () => arma(s, L, Infinity) }, 'Un solo zip') : null, total > TOPE ? el('button', { class: total < 3.9e9 ? '' : 'pri', onclick: () => arma(s, L, TOPE) }, 'En partes de 500 MB') : null, total > TOPE ? el('p', {}, 'Si el zip completo falla, usa las partes.') : null); }
-async function arma(s, L, tope) {
+/* lo automático espera mientras se arma el zip y sigue después, salga como salga */
+async function arma(s, L, tope) { await cede(); if (S.trabajo) return avisa('Espera a que termine lo que está en curso.'); try { await armaZip(s, L, tope); } finally { if (!S.trabajo) autoGuarda(); } }
+async function armaZip(s, L, tope) {
   const T = S.trabajo = { txt: 'Preparando el zip', i: 0, n: L.filter((i) => i.t?.audio).length, para: false }, dir = `Set - ${limpio(s.n)}/`, cif = Math.max(2, String(L.length).length), lista = ['#EXTM3U'], partes = [[]]; let q = 0, malos = [];
   const pinta_ = () => { hoja(el('h2', {}, 'Preparando el zip'), el('p', { id: 'zTxt' }, `Tema ${Math.min(T.i + 1, T.n)} de ${T.n}. Deja la app abierta.`), el('progress', { max: T.n, value: T.i }), el('button', { onclick: () => { T.para = true; $('#hoja').close(); } }, 'Cancelar')); }; pinta_(); franja();
   for (let n = 0; n < L.length && !T.para; n++) { const { x, t } = L[n]; if (!t?.audio) continue;
@@ -95,7 +96,7 @@ async function arma(s, L, tope) {
       if (partes.at(-1).length && q + z > tope) { partes.push([]); q = 0; } q += z; partes.at(-1).push({ nombre: dir + nom, blob: t.audio, crc: t.crc, met: t.inflar ? 8 : 0, uz: t.inflar ? t.size : z });
       const d = info(x); lista.push(`#EXTINF:${Math.round(d.s || 0)},${d.n}`, nom); } catch (e) { console.log('zip', e); malos.push(info(x).n); }
     T.i++; if ($('#hoja').open && !T.para) pinta_(); franja(); }
-  S.trabajo = null; franja(); if (T.para) { autoGuarda(); return avisa('Descarga cancelada.'); }
+  S.trabajo = null; franja(); if (T.para) return avisa('Descarga cancelada.');
   if (malos.length) return hoja(el('h2', {}, 'No pude armar el zip'), el('p', {}, `No pude leer: ${malos.slice(0, 5).join(', ')}. Vuelve a elegir la carpeta y prueba otra vez.`));
   const m = new Blob([lista.join('\r\n') + '\r\n'], { type: 'audio/x-mpegurl' }); partes[0].push({ nombre: `${dir}${limpio(s.n)}.m3u8`, blob: m, crc: await Zip.crc(m) });
   try { entrega(s, partes.map((p, i) => ({ blob: Zip.crear(p), nombre: `Set - ${limpio(s.n)}${partes.length > 1 ? ` (${i + 1} de ${partes.length})` : ''}.zip`, listo: false }))); } catch (e) { hoja(el('h2', {}, 'No pude armar el zip'), el('p', {}, 'El set pasa de 4 GB. Descárgalo en partes.')); } }
