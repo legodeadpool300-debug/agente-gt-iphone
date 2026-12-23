@@ -74,11 +74,13 @@ function filaSet(s, i, n, L) {
 
 /* ---------- ordenar arrastrando: se mueven los vecinos, nunca la fila tomada (iOS suelta el toque si se mueve) ---------- */
 let arrastre = null;
-function empieza(e, f, s) { if (arrastre || (e.pointerType === 'mouse' && e.button)) return; e.preventDefault(); arrastre = { f, s, id: e.pointerId, y: e.clientY }; f.classList.add('toma'); $('#orden-set').classList.add('moviendo'); requestAnimationFrame(paso); }
-function acomoda() { const { f, y } = arrastre; for (let k = 0; k < 200; k++) { const a = f.previousElementSibling, b = f.nextElementSibling, ra = a?.getBoundingClientRect(), rb = b?.getBoundingClientRect(); if (ra && y < ra.top + ra.height / 2) f.after(a); else if (rb && y > rb.top + rb.height / 2) f.before(b); else break; } [...f.parentNode.children].forEach((x, i) => { x.querySelector('.num').textContent = i + 1; }); }
+function empieza(e, f, s) { if (arrastre || (e.pointerType === 'mouse' && e.button)) return; e.preventDefault(); arrastre = { f, s, id: e.pointerId, y: e.clientY }; const y0 = f.getBoundingClientRect().top; f.classList.add('toma'); $('#orden-set').classList.add('moviendo');
+  /* las ondas se esconden al arrastrar para que haya que mover poco el dedo; la fila se queda bajo el dedo */
+  scrollBy(0, f.getBoundingClientRect().top - y0); arrastre.off = f.getBoundingClientRect().top - y0; requestAnimationFrame(paso); }
+function acomoda() { const { f } = arrastre, y = arrastre.y + arrastre.off; for (let k = 0; k < 200; k++) { const a = f.previousElementSibling, b = f.nextElementSibling, ra = a?.getBoundingClientRect(), rb = b?.getBoundingClientRect(); if (ra && y < ra.top + ra.height / 2) f.after(a); else if (rb && y > rb.top + rb.height / 2) f.before(b); else break; } [...f.parentNode.children].forEach((x, i) => { x.querySelector('.num').textContent = i + 1; }); }
 function paso() { if (!arrastre) return; const y = arrastre.y, arriba = 90, abajo = innerHeight - alto() - 70; if (y < arriba) scrollBy(0, -Math.min(14, (arriba - y) / 5)); else if (y > abajo) scrollBy(0, Math.min(14, (y - abajo) / 5)); acomoda(); requestAnimationFrame(paso); }
 document.addEventListener('pointermove', (e) => { if (arrastre && e.pointerId === arrastre.id) arrastre.y = e.clientY; });
-for (const k of ['pointerup', 'pointercancel']) document.addEventListener(k, (e) => { if (!arrastre || e.pointerId !== arrastre.id) return; const { s, f } = arrastre; if (k === 'pointerup') { arrastre.y = e.clientY; acomoda(); s.t = [...f.parentNode.children].map((x) => x.x); Sets.deshacer = null; guardaSet(s.id); } arrastre = null; pintaSets(); });
+for (const k of ['pointerup', 'pointercancel']) document.addEventListener(k, (e) => { if (!arrastre || e.pointerId !== arrastre.id) return; const { s, f } = arrastre; if (k === 'pointerup') { arrastre.y = e.clientY; acomoda(); s.t = [...f.parentNode.children].map((x) => x.x); Sets.deshacer = null; guardaSet(s.id); } const n = [...f.parentNode.children].indexOf(f), y0 = f.getBoundingClientRect().top; arrastre = null; pintaSets(); const g = $('#orden-set')?.children[n]; if (g && k === 'pointerup') scrollBy(0, g.getBoundingClientRect().top - y0); });
 
 /* ---------- hojas ---------- */
 function hojaNombre(s) {
