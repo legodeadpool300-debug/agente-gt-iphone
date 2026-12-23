@@ -172,8 +172,11 @@ function pinta() {
   barraOrden();
   const f = FIL[S.g] || ((t) => genero(t) === S.g);
   const pf = pasaFiltros(); S.ver = T.filter((t) => f(t) && pf(t) && (!q || norm(nombre(t) + t.nombre + genero(t)).includes(q))).sort(compara());
-  const antes = S.n; S.n = 0; S.dia = ''; $('#lista').replaceChildren(); mas(Math.max(80, scrollY > 200 ? antes : 80));
-  if (!S.ver.length && !S.trabajo) $('#lista').append(el('p', { class: 'nada' }, activos() ? 'Ningún tema cumple esos filtros.' : q ? 'No hay temas con ese nombre aquí.' : S.g === '#fav' ? 'Toca la estrella de un tema para verlo aquí.' : 'Aquí no hay temas todavía.')); }
+  const antes = S.n, y = scrollY; S.n = 0; S.dia = ''; $('#lista').replaceChildren(); mas(Math.max(80, y > 200 ? antes : 80));
+  if (!S.ver.length && !S.trabajo) $('#lista').append(el('p', { class: 'nada' }, activos() ? 'Ningún tema cumple esos filtros.' : q ? 'No hay temas con ese nombre aquí.' : S.g === '#fav' ? 'Toca la estrella de un tema para verlo aquí.' : 'Aquí no hay temas todavía.'));
+  if (scrollY !== y) scrollTo(0, y); }
+/* la estrella cambia en su sitio: ni la lista ni la pantalla se mueven */
+function favorito(t, b) { marca(t, { f: !fav(t) }); b.setAttribute('aria-pressed', fav(t)); $('#gen').children[1].lastChild.textContent = [...S.temas.values()].filter(fav).length; }
 function mas(k = 80) { const p = S.ver.slice(S.n, S.n + k); S.n += p.length; $('#lista').append(...p.flatMap((t) => { const d = titulo(t), h = d && d !== S.dia; S.dia = d; return h ? [el('h3', { class: 'dia' }, d), fila(t)] : [fila(t)]; })); }
 const MAS = 'M12 5v14M5 12h14', YA = 'M5 12.5l4.5 4.5L19 7.5';
 function masBoton(t) {
@@ -182,7 +185,7 @@ function fila(t) {
   const d = dato(t), g = genero(t);
   return el('div', { class: 'fila' + (S.actual === t ? ' suena' : '') + (suena(t) ? '' : ' falta'), 'data-id': t.id },
     el('button', { class: 't', onclick: () => S.actual === t ? pp() : tocar(t) }, el('span', { class: 'bpm' }, d.b ? String(Math.round(d.b)) : '–', el('small', {}, d.k || ' ')), el('span', {}, el('b', {}, nombre(t)), el('span', { class: 'd' }, el('i', { class: 'p', style: `--c:${color(g)}` }), g + (d.s ? ' · ' + mmss(d.s) : '')))),
-    Sets.agrega ? masBoton(t) : el('button', { class: 'fav', 'aria-label': 'Favorito', 'aria-pressed': fav(t), onclick: (e) => { marca(t, { f: !fav(t) }); pinta(); } }, svg(I.fav))); }
+    Sets.agrega ? masBoton(t) : el('button', { class: 'fav', 'aria-label': 'Favorito', 'aria-pressed': fav(t), onclick: (e) => favorito(t, e.currentTarget) }, svg(I.fav))); }
 new IntersectionObserver((e) => { if (e[0].isIntersecting && S.n < S.ver.length) mas(); }, { rootMargin: '800px' }).observe($('#fin'));
 
 /* ---------- reproductor ---------- */
